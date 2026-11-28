@@ -7,7 +7,7 @@ internal sealed class SettingsForm : Form
     private readonly MetricRow _cpu, _gpu, _ramUsage, _ramTemp, _drive, _hdd;
     private readonly NumericUpDown _sustain, _repeat;
     private readonly ComboBox _warningAction, _criticalAction, _position;
-    private readonly CheckBox _notification, _hint;
+    private readonly CheckBox _notification, _hint, _hideExit;
 
     public AppSettings Result { get; }
 
@@ -15,12 +15,17 @@ internal sealed class SettingsForm : Form
     {
         Result = current.Clone();
 
+        // All sizes below are for 100 % (96 DPI). With layout suspended while the window is built,
+        // ResumeLayout scales everything to the screen's DPI in one go (the same pattern the designer uses).
+        SuspendLayout();
+        AutoScaleDimensions = new SizeF(96f, 96f);
+        AutoScaleMode = AutoScaleMode.Dpi;
+
         Text = "SysWarner settings";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Dpi;
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(12);
@@ -60,10 +65,21 @@ internal sealed class SettingsForm : Form
         _position = Choice(PositionNames, (int)r.PopupPosition);
         AddSetting(grid, "Popup position", _position);
 
-        _notification = Check("Also show a Windows notification", r.ShowNotification);
+        _notification = Check("Show a Windows notification instead of the alert popup", r.NotificationInsteadOfPopup);
+        // Actions and position only apply to the popup.
+        void UpdatePopupOptions() =>
+            _warningAction.Enabled = _criticalAction.Enabled = _position.Enabled = !_notification.Checked;
+        _notification.CheckedChanged += (_, _) => UpdatePopupOptions();
+        UpdatePopupOptions();
+        var notificationNote = Caption("Notifications can always be closed, and Do Not Disturb / Focus can hide them.");
+        notificationNote.ForeColor = SystemColors.GrayText;
+        notificationNote.Margin = new Padding(23, 0, 3, 6);
         _hint = Check("Remind me at startup if the service or PawnIO driver isn't installed", r.ShowServiceHint);
         AddWide(grid, _notification, 4);
+        AddWide(grid, notificationNote, 4);
         AddWide(grid, _hint, 4);
+        _hideExit = Check("Hide the Exit item in the tray menu", r.HideExitMenuItem);
+        AddWide(grid, _hideExit, 4);
 
         var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
@@ -94,6 +110,8 @@ internal sealed class SettingsForm : Form
         outer.Controls.Add(grid);
         outer.Controls.Add(buttons);
         Controls.Add(outer);
+        ResumeLayout(false);
+        PerformLayout();
     }
 
     private MetricRow[] Rows => [_cpu, _gpu, _ramUsage, _ramTemp, _drive, _hdd];
@@ -120,15 +138,16 @@ internal sealed class SettingsForm : Form
         r.WarningAction = (AlertAction)_warningAction.SelectedIndex;
         r.CriticalAction = (AlertAction)_criticalAction.SelectedIndex;
         r.PopupPosition = (PopupPosition)_position.SelectedIndex;
-        r.ShowNotification = _notification.Checked;
+        r.NotificationInsteadOfPopup = _notification.Checked;
         r.ShowServiceHint = _hint.Checked;
+        r.HideExitMenuItem = _hideExit.Checked;
     }
 
     private static (bool, int, int) Read(MetricRow row) => (row.On.Checked, (int)row.Warning.Value, (int)row.Critical.Value);
 
     // Same order as the AlertAction and PopupPosition enums.
     private static readonly string[] ActionNames =
-        ["Show alert", "Alert with delayed dismiss (10 s)", "Alert with no dismiss"];
+        ["Show alert", "Alert with delayed dismiss button", "Alert with no dismiss button"];
     private static readonly string[] PositionNames = ["Bottom-right corner", "Bottom center", "Center of screen"];
 
     private static MetricRow AddMetric(TableLayoutPanel grid, string name, bool enabled, int min, int max,
@@ -185,7 +204,7 @@ internal sealed class SettingsForm : Form
 
     private static ComboBox Choice(string[] items, int selected)
     {
-        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, Anchor = AnchorStyles.Left };
+        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 250, Anchor = AnchorStyles.Left };
         box.Items.AddRange(items);
         box.SelectedIndex = Math.Clamp(selected, 0, items.Length - 1);
         return box;

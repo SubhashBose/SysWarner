@@ -35,8 +35,10 @@ internal sealed class AppSettings
     public AlertAction WarningAction { get; set; } = AlertAction.ShowAlert;
     public AlertAction CriticalAction { get; set; } = AlertAction.NoDismiss;
     public PopupPosition PopupPosition { get; set; } = PopupPosition.BottomRight;
-    public bool ShowNotification { get; set; } = false; // the popup alone is enough by default
+    /// <summary>Windows notification instead of the red popup (actions and popup position then don't apply).</summary>
+    public bool NotificationInsteadOfPopup { get; set; } = false;
     public bool ShowServiceHint { get; set; } = true;
+    public bool HideExitMenuItem { get; set; } = false;
 
     private static readonly JsonSerializerOptions Json = new()
     {

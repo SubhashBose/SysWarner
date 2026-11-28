@@ -14,9 +14,14 @@ internal sealed class AlertPopup : Form
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
 
+    // Sizes at 100 % (96 DPI); converted to the screen's DPI in ApplyDpi / FitToContent.
     private const int LogicalWidth = 440;
     private const int LogicalMinHeight = 120;
     private const int ScreenMargin = 16;
+    private const float TitlePoints = 12f, BodyPoints = 10f, ButtonPoints = 9f;
+    private static readonly Padding LogicalPadding = new(14, 10, 14, 10);
+    private static readonly Padding TitleMargin = new(0, 0, 0, 6);
+    private static readonly Padding ControlMargin = new(3);
 
     private readonly Label _title;
     private readonly Label _body;
@@ -32,6 +37,7 @@ internal sealed class AlertPopup : Form
     private DateTime _dismissAllowedAt;
     private DateTime _warnedAt;
     private string _message = "";
+    private int _dpi; // DPI the fonts and spacing were last set for
 
     public AlertPopup()
     {
@@ -39,23 +45,18 @@ internal sealed class AlertPopup : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         TopMost = true;
-        AutoScaleMode = AutoScaleMode.Dpi;
-        AutoScaleDimensions = new SizeF(96f, 96f);
-        ClientSize = new Size(LogicalWidth, LogicalMinHeight); // height then follows the text (FitToContent)
+        // Scaling is done explicitly from DeviceDpi (ApplyDpi), so WinForms' automatic scaling is off.
+        AutoScaleMode = AutoScaleMode.None;
         BackColor = WarningColor;
         ForeColor = Color.White;
-        Padding = new Padding(14, 10, 14, 10);
 
         _title = new Label
         {
             Text = "⚠  SysWarner warning",
-            Font = new Font("Segoe UI", 12f, FontStyle.Bold),
             AutoSize = true,
-            Margin = new Padding(0, 0, 0, 6),
         };
         _body = new Label
         {
-            Font = new Font("Segoe UI", 10f),
             Dock = DockStyle.Fill,
             AutoEllipsis = true,
         };
@@ -79,6 +80,44 @@ internal sealed class AlertPopup : Form
         layout.Controls.Add(_body, 0, 1);
         layout.Controls.Add(_dismiss, 0, 2);
         Controls.Add(layout);
+
+        ApplyDpi();
+        ClientSize = new Size(LogicalToDeviceUnits(LogicalWidth), LogicalToDeviceUnits(LogicalMinHeight));
+    }
+
+    /// <summary>Sets fonts and spacing for the DPI of the screen the popup is on (cheap when unchanged).</summary>
+    private void ApplyDpi()
+    {
+        int dpi = DeviceDpi;
+        if (dpi == _dpi)
+            return;
+        _dpi = dpi;
+
+        Font Pixels(float points, FontStyle style = FontStyle.Regular) =>
+            new("Segoe UI", points * dpi / 72f, style, GraphicsUnit.Pixel);
+
+        var oldFonts = new[] { Font, _title.Font, _body.Font };
+        Font = Pixels(ButtonPoints); // inherited by the Dismiss button
+        _title.Font = Pixels(TitlePoints, FontStyle.Bold);
+        _body.Font = Pixels(BodyPoints);
+        foreach (var font in oldFonts.Distinct())
+            if (font != Control.DefaultFont)
+                font.Dispose();
+
+        Padding = Scale(LogicalPadding);
+        _title.Margin = Scale(TitleMargin);
+        _body.Margin = Scale(ControlMargin);
+        _dismiss.Margin = Scale(ControlMargin);
+    }
+
+    private Padding Scale(Padding p) =>
+        new(LogicalToDeviceUnits(p.Left), LogicalToDeviceUnits(p.Top), LogicalToDeviceUnits(p.Right), LogicalToDeviceUnits(p.Bottom));
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e); // e.g. the display scale was changed while the popup is open
+        FitToContent();
+        Reposition();
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -170,7 +209,7 @@ internal sealed class AlertPopup : Form
 
     protected override void OnLoad(EventArgs e)
     {
-        base.OnLoad(e); // DPI scaling is applied here, so measure and position afterwards
+        base.OnLoad(e); // the window now exists, so DeviceDpi is that of its screen
         FitToContent();
         Reposition();
     }
@@ -182,10 +221,18 @@ internal sealed class AlertPopup : Form
             Reposition(); // keep it inside the screen and anchored to its corner/center as it grows
     }
 
-    /// <summary>Makes the popup tall enough for its text (one line per high value), up to the screen height.</summary>
+    /// <summary>
+    /// Sets the width for the screen's DPI and makes the popup tall enough for its text
+    /// (one line per high value), up to the screen size.
+    /// </summary>
     private void FitToContent()
     {
-        int bodyWidth = ClientSize.Width - Padding.Horizontal - _body.Margin.Horizontal;
+        ApplyDpi();
+        var area = (Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
+        int margin = LogicalToDeviceUnits(ScreenMargin);
+        int width = Math.Min(LogicalToDeviceUnits(LogicalWidth), area.Width - 2 * margin);
+
+        int bodyWidth = width - Padding.Horizontal - _body.Margin.Horizontal;
         int bodyHeight = _body.GetPreferredSize(new Size(bodyWidth, 0)).Height;
         int height = Padding.Vertical
                      + _title.GetPreferredSize(Size.Empty).Height + _title.Margin.Vertical
@@ -193,11 +240,10 @@ internal sealed class AlertPopup : Form
                      + (_showDismiss ? _dismiss.GetPreferredSize(Size.Empty).Height + _dismiss.Margin.Vertical : 0)
                      + _body.Font.Height / 2; // a little slack against rounding
 
-        var area = (Screen.PrimaryScreen ?? Screen.FromControl(this)).WorkingArea;
-        int max = area.Height - 2 * LogicalToDeviceUnits(ScreenMargin);
+        int max = area.Height - 2 * margin;
         height = Math.Clamp(height, LogicalToDeviceUnits(LogicalMinHeight), max);
-        if (ClientSize.Height != height)
-            ClientSize = new Size(ClientSize.Width, height);
+        if (ClientSize != new Size(width, height))
+            ClientSize = new Size(width, height);
     }
 
     private void Reposition()

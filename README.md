@@ -47,6 +47,11 @@ and `PawnIO_setup.exe`. Keep them together.
 | Start at login → Off | Removes both entries above | only if the All users entry exists |
 | Sensor report… | Nothing; shows every sensor LibreHardwareMonitor sees | yes |
 | Remove SysWarner from this PC… | Undoes all of the above | if the service or All users entry exists |
+| Exit | Closes the tray app (the service keeps running) | no |
+
+Settings can hide the **Exit** item, so users can't simply close SysWarner from the tray. It's not a lock:
+anyone can still end it in Task Manager. Combined with a protected folder (below), only an administrator
+can turn Exit back on.
 
 ### Settings are portable and shared
 
@@ -95,8 +100,8 @@ Each level has an **action**, chosen in Settings:
 | Action | Popup |
 |---|---|
 | Show alert (default for warning) | Dismiss button works at once |
-| Alert with delayed dismiss | Dismiss button counts down and works after 10 seconds |
-| Alert with no dismiss (default for critical) | No Dismiss button; it closes by itself when the values are back to normal |
+| Alert with delayed dismiss button | Dismiss button counts down and works after 10 seconds |
+| Alert with no dismiss button (default for critical) | No Dismiss button; it closes by itself when the values are back to normal |
 
 A value counts as high once it has stayed at or above a limit for *N* seconds (default 10). There is
 **one warning for everything**: it lists every value that is high, each with its level
@@ -108,7 +113,7 @@ A value counts as high once it has stayed at or above a limit for *N* seconds (d
 - **Reaching a critical limit warns at once**, even if you dismissed a warning seconds ago.
 - Otherwise the warning appears when the first value goes high, then again every *M* minutes
   (default 10) while anything is still high.
-- In between, an open popup is updated silently: no sound, no extra notification. That covers a second
+- In between, an open popup is updated silently: no sound. That covers a second
   value going high a few seconds after the first, and changing numbers.
 - If a value goes high while no popup is showing it (you dismissed it), a new warning appears straight
   away, but never sooner than one minute after the previous one.
@@ -119,8 +124,14 @@ A value counts as high once it has stayed at or above a limit for *N* seconds (d
 The popup is always on top and doesn't steal focus. It can sit in the **bottom-right corner** (default),
 at the **bottom center**, or in the **center of the screen**. It closes by itself within a second once
 every value is 3 °C or 3 % below its warning limit. Missing sensor data (e.g. while the service
-restarts) doesn't close it. Settings can also turn on a Windows notification (balloon/toast, off by
-default; Do Not Disturb can hide it). Windows handles that one, so it isn't closed automatically.
+restarts) doesn't close it.
+
+**Windows notification instead (off by default).** Settings can replace the popup with a Windows
+notification (toast) that follows the same timing rules: the first value going high, a critical value,
+a dismissed value after one minute, and the repeat interval. The actions and popup position then don't
+apply. Windows handles notifications, so they can always be closed, aren't closed when the values
+recover, aren't updated as the numbers change, and Do Not Disturb / Focus can hide them. The text is
+cut at 255 characters.
 
 ## CPU and RAM temperatures need the PawnIO driver (bundled)
 

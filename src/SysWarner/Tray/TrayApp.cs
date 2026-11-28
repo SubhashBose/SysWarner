@@ -106,6 +106,7 @@ internal sealed class TrayApp : ApplicationContext
     // ------------------------------------------------------------------ menu
 
     private static ToolStripMenuItem StatusItem() => new() { Enabled = false };
+    private readonly ToolStripMenuItem _exitItem = new("Exit");
 
     private void BuildMenu()
     {
@@ -131,7 +132,7 @@ internal sealed class TrayApp : ApplicationContext
         var openFolder = new ToolStripMenuItem("Open program folder", null,
             (_, _) => Process.Start("explorer.exe", $"\"{AppInfo.ExeDir}\""));
         var remove = new ToolStripMenuItem("Remove SysWarner from this PC…", null, (_, _) => RunBusy(RemoveFromPcAsync));
-        var exit = new ToolStripMenuItem("Exit", null, (_, _) => ExitApp());
+        _exitItem.Click += (_, _) => ExitApp();
 
         _menu.Items.AddRange(
         [
@@ -139,13 +140,15 @@ internal sealed class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             settings, _driverMenu, _serviceMenu, _autostartMenu, report, openFolder,
             new ToolStripSeparator(),
-            remove, exit,
+            remove, _exitItem,
         ]);
         _menu.Opening += (_, _) => RefreshMenu();
     }
 
     private void RefreshMenu()
     {
+        _exitItem.Visible = !_settings.HideExitMenuItem;
+
         var installed = PawnIoInfo.GetInstalledVersion();
         var bundled = PawnIoInfo.GetBundledVersion();
         _driverMenu.Text = installed is null ? "PawnIO driver: not installed" : $"PawnIO driver: {installed}";
@@ -241,8 +244,9 @@ internal sealed class TrayApp : ApplicationContext
         _popup?.Configure(s.PopupPosition);
         UpdateWarning(lines, active, anyCritical, now, repeat);
 
-        // Close the popup once every value is 3 °C / 3 % below its warning limit.
-        if (_popup is { IsDisposed: false, Visible: true } && !AllRules.Any(r => r.IsHigh))
+        // Close the popup once every value is 3 °C / 3 % below its warning limit,
+        // or when Settings switched to notifications.
+        if (_popup is { IsDisposed: false, Visible: true } && (!AllRules.Any(r => r.IsHigh) || s.NotificationInsteadOfPopup))
             _popup.Hide();
 
         UpdateStatus(snapshot, memory);
@@ -295,7 +299,7 @@ internal sealed class TrayApp : ApplicationContext
     /// <summary>
     /// One warning for everything that is high, instead of one per value:
     /// <list type="bullet">
-    /// <item>A warning (sound, popup, optional notification) appears when something first goes high,
+    /// <item>A warning (sound + popup, or a Windows notification) appears when something first goes high,
     /// then once per repeat interval while anything is still high, listing every high value.</item>
     /// <item>In between, an open popup is updated silently, e.g. when RAM also goes high a few
     /// seconds after the CPU did, or as the values change.</item>
@@ -331,7 +335,7 @@ internal sealed class TrayApp : ApplicationContext
                        || (repeat > TimeSpan.Zero && sinceLast >= repeat)
                        || (somethingNew && !popupShowing && sinceLast >= MinTimeBetweenWarnings));
         // An alert that can't be dismissed must be on screen (e.g. after the actions were changed in Settings).
-        due |= action == AlertAction.NoDismiss && !popupShowing;
+        due |= action == AlertAction.NoDismiss && !popupShowing && !_settings.NotificationInsteadOfPopup;
 
         if (due)
         {
@@ -348,9 +352,16 @@ internal sealed class TrayApp : ApplicationContext
 
     private void RaiseAlert(string message, AlertAction action, bool critical)
     {
-        if (_settings.ShowNotification)
+        if (_settings.NotificationInsteadOfPopup)
+        {
+            // Windows limits the text to 255 characters.
+            const int MaxText = 255;
+            if (message.Length > MaxText)
+                message = message[..(MaxText - 1)] + "…";
             _notifyIcon.ShowBalloonTip(10_000, critical ? "SysWarner CRITICAL" : "SysWarner warning", message,
                 critical ? ToolTipIcon.Error : ToolTipIcon.Warning);
+            return;
+        }
         if (_popup is null || _popup.IsDisposed)
         {
             _popup = new AlertPopup();
