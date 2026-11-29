@@ -135,8 +135,12 @@ internal sealed class TrayApp : ApplicationContext
         var remove = new ToolStripMenuItem("Remove SysWarner from this PC…", null, (_, _) => RunBusy(RemoveFromPcAsync));
         _exitItem.Click += (_, _) => ExitApp();
 
+        var header = new MenuHeaderItem($"{AppInfo.Name} v{AppInfo.Version}", AppIcon.Value);
+
         _menu.Items.AddRange(
         [
+            header,
+            new ToolStripSeparator(),
             _cpuItem, _gpuItem, _ramItem, _ramTempItem, _driveItem, _hddItem,
             new ToolStripSeparator(),
             settings, _serviceMenu, _driverMenu, _autostartMenu, report, openFolder,

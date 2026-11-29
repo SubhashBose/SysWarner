@@ -12,6 +12,10 @@ internal static class AppInfo
     public const string ServiceArg = "--service";
     public const string ElevatedArg = "--elevated";
 
+    /// <summary>x.y.z (x.y from the project file, z from the release workflow).</summary>
+    public static string Version { get; } =
+        typeof(AppInfo).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";
+
     public static string ExePath =>
         Environment.ProcessPath ?? throw new InvalidOperationException("Cannot determine the executable path.");
 

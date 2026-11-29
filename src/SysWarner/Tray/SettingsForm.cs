@@ -21,7 +21,7 @@ internal sealed class SettingsForm : Form
         AutoScaleDimensions = new SizeF(96f, 96f);
         AutoScaleMode = AutoScaleMode.Dpi;
 
-        Text = "SysWarner settings";
+        Text = $"{AppInfo.Name} v{AppInfo.Version} settings";
         Icon = AppIcon.Value;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
