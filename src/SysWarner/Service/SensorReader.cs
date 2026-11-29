@@ -112,8 +112,6 @@ internal sealed class SensorReader : IDisposable
     {
         var snapshot = Read();
         var sb = new StringBuilder();
-        var pawn = PawnIoInfo.GetInstalledVersion();
-        sb.AppendLine($"PawnIO driver:            {(pawn is null ? "NOT installed" : pawn.ToString())}");
         sb.AppendLine($"Selected CPU temperature: {Format(snapshot.CpuTempC)}  ({snapshot.CpuSensor ?? snapshot.Note})");
         sb.AppendLine($"Selected RAM temperature: {Format(snapshot.RamTempC)}");
         sb.AppendLine($"Selected GPU temperature: {Format(snapshot.GpuTempC)}  ({snapshot.GpuName ?? "no GPU sensor"})");

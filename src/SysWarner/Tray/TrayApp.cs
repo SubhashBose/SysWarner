@@ -38,12 +38,13 @@ internal sealed class TrayApp : ApplicationContext
 
     // PawnIO driver submenu
     private readonly ToolStripMenuItem _driverMenu = new("PawnIO driver");
+    private readonly ToolStripMenuItem _drvVersionItem = StatusItem();
     private readonly ToolStripMenuItem _drvInstall = new("Install PawnIO driver");
     private readonly ToolStripMenuItem _drvUninstall = new("Uninstall PawnIO driver…");
     private readonly ToolStripMenuItem _drvMissing = new($"{PawnIoInfo.SetupFileName} is not next to SysWarner.exe: open download page…");
 
     // Service submenu
-    private readonly ToolStripMenuItem _serviceMenu = new("Service");
+    private readonly ToolStripMenuItem _serviceMenu = new("SysWarner service");
     private readonly ToolStripMenuItem _svcPathItem = StatusItem();
     private readonly ToolStripMenuItem _svcInstall = new("Install service from this folder");
     private readonly ToolStripMenuItem _svcStart = new("Start service");
@@ -120,7 +121,7 @@ internal sealed class TrayApp : ApplicationContext
         _autoUser.Click += (_, _) => RunBusy(() => SetAutostart(AutostartScope.CurrentUser));
         _autoAll.Click += (_, _) => RunBusy(() => SetAutostart(AutostartScope.AllUsers));
 
-        _driverMenu.DropDownItems.AddRange([_drvInstall, _drvUninstall, _drvMissing]);
+        _driverMenu.DropDownItems.AddRange([_drvVersionItem, _drvInstall, _drvUninstall, _drvMissing]);
         _drvInstall.Click += (_, _) => RunBusy(() => RunMachineAction(ElevatedActions.InstallPawnIo));
         _drvUninstall.Click += (_, _) => RunBusy(UninstallPawnIoAsync);
         _drvMissing.Click += (_, _) => OpenUrl(PawnIoInfo.DownloadPage);
@@ -138,7 +139,7 @@ internal sealed class TrayApp : ApplicationContext
         [
             _cpuItem, _gpuItem, _ramItem, _ramTempItem, _driveItem, _hddItem,
             new ToolStripSeparator(),
-            settings, _driverMenu, _serviceMenu, _autostartMenu, report, openFolder,
+            settings, _serviceMenu, _driverMenu, _autostartMenu, report, openFolder,
             new ToolStripSeparator(),
             remove, _exitItem,
         ]);
@@ -151,7 +152,9 @@ internal sealed class TrayApp : ApplicationContext
 
         var installed = PawnIoInfo.GetInstalledVersion();
         var bundled = PawnIoInfo.GetBundledVersion();
-        _driverMenu.Text = installed is null ? "PawnIO driver: not installed" : $"PawnIO driver: {installed}";
+        _driverMenu.Text = installed is null ? "PawnIO driver: not installed" : "PawnIO driver: installed";
+        _drvVersionItem.Visible = installed is not null;
+        _drvVersionItem.Text = $"Currently installed: {installed}";
         _drvInstall.Visible = bundled is not null && (installed is null || bundled > installed);
         _drvInstall.Text = installed is null ? $"Install PawnIO driver {bundled}" : $"Update PawnIO driver to {bundled}";
         _drvInstall.Enabled = !_busy;
@@ -164,11 +167,11 @@ internal sealed class TrayApp : ApplicationContext
         bool svcHere = AppInfo.SamePath(svcPath, AppInfo.ExePath);
         _serviceMenu.Text = status switch
         {
-            null => "Service: not installed",
-            _ when !svcHere => "Service: installed from another folder",
-            ServiceControllerStatus.Running => "Service: running",
-            ServiceControllerStatus.Stopped => "Service: stopped",
-            var s => $"Service: {s}",
+            null => "SysWarner service: not installed",
+            _ when !svcHere => "SysWarner service: installed from another folder",
+            ServiceControllerStatus.Running => "SysWarner service: running",
+            ServiceControllerStatus.Stopped => "SysWarner service: stopped",
+            var s => $"SysWarner service: {s}",
         };
         _svcPathItem.Visible = status is not null && !svcHere;
         _svcPathItem.Text = $"Installed from: {svcPath}";

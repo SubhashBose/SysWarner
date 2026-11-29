@@ -1,0 +1,79 @@
+# Builds SysWarner and publishes a GitHub release: SysWarner-x.y.z.zip with SysWarner.exe + PawnIO_setup.exe.
+#
+# Version: x.y comes from <VersionMajorMinor> in src/SysWarner/SysWarner.csproj. z is worked out from the
+# existing release tags (vX.Y.Z): one more than the highest z for this x.y, or 0 for a new x.y.
+
+name: Build and release
+
+on:
+  push:
+    branches: [master, main]
+    paths-ignore: ['**.md'] # documentation-only changes don't need a new release
+  workflow_dispatch: # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write # create tags and releases
+
+# One release at a time, so two quick pushes can't both claim the same version number.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest # the Windows app cross-compiles fine on Linux (EnableWindowsTargeting)
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Work out the version
+        id: version
+        run: |
+          xy=$(sed -n 's:.*<VersionMajorMinor>\(.*\)</VersionMajorMinor>.*:\1:p' src/SysWarner/SysWarner.csproj)
+          if ! [[ "$xy" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::<VersionMajorMinor> in SysWarner.csproj must look like 1.2 (found '$xy')"
+            exit 1
+          fi
+
+          # Existing release versions, from the vX.Y.Z tags on GitHub.
+          versions=$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+            | sed 's:.*refs/tags/v::' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)
+          latest=$(echo "$versions" | sort -V | tail -n1)
+          latest_xy=${latest%.*}
+
+          if [ -n "$latest" ] && [ "$xy" != "$latest_xy" ] \
+             && [ "$(printf '%s\n%s\n' "$xy" "$latest_xy" | sort -V | head -n1)" = "$xy" ]; then
+            echo "::error::Version $xy is older than the latest release ($latest). Raise <VersionMajorMinor>."
+            exit 1
+          fi
+
+          last_z=$(echo "$versions" | grep -E "^${xy//./\\.}\.[0-9]+$" | sed 's:.*\.::' | sort -n | tail -n1 || true)
+          z=$(( ${last_z:--1} + 1 ))
+
+          echo "Latest release: ${latest:-none}. This build: $xy.$z"
+          echo "patch=$z" >> "$GITHUB_OUTPUT"
+          echo "version=$xy.$z" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: dotnet publish src/SysWarner -c Release -o publish -p:VersionPatch=${{ steps.version.outputs.patch }}
+
+      - name: Zip
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd publish
+          ls -l
+          zip -9 "../SysWarner-$VERSION.zip" SysWarner.exe PawnIO_setup.exe
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "SysWarner-$VERSION.zip" \
+            --target "$GITHUB_SHA" \
+            --title "SysWarner $VERSION" \
+            --generate-notes

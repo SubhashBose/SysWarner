@@ -136,10 +136,11 @@ internal static class ElevatedActions
         using var form = new Form
         {
             Text = "SysWarner sensor report",
-            Size = new Size(860, 620),
+            Icon = AppIcon.Value,
             StartPosition = FormStartPosition.CenterScreen,
             AutoScaleMode = AutoScaleMode.Dpi,
         };
+        form.Size = new Size(form.LogicalToDeviceUnits(860), form.LogicalToDeviceUnits(620)); // 860×620 at 100 %
         var box = new TextBox
         {
             Multiline = true,
