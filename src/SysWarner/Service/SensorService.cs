@@ -2,18 +2,23 @@ using System.ServiceProcess;
 
 namespace SysWarner.Service;
 
-/// <summary>Runs as LocalSystem in session 0: reads sensors, serves them over the pipe. No UI.</summary>
+/// <summary>
+/// Runs as LocalSystem in session 0: reads sensors, serves them over the pipe, and (if enabled) keeps the
+/// tray app running for logged-on users. No UI.
+/// </summary>
 internal sealed class SensorService : ServiceBase
 {
     private CancellationTokenSource? _cts;
     private Task? _worker;
     private volatile SensorSnapshot? _latest;
+    private readonly TrayKeeper _trayKeeper = new();
 
     public SensorService()
     {
         ServiceName = AppInfo.ServiceName;
         CanStop = true;
         CanShutdown = true;
+        CanHandleSessionChangeEvent = true; // logon/logoff, for "Keep SysWarner running"
         // AutoLog would register an Event Log source in the registry and leave it behind on removal.
         AutoLog = false;
     }
@@ -24,8 +29,12 @@ internal sealed class SensorService : ServiceBase
         var ct = _cts.Token;
         _worker = Task.WhenAll(
             Task.Run(() => SensorLoopAsync(ct)),
-            Task.Run(() => new PipeServer(() => _latest).RunAsync(ct)));
+            Task.Run(() => new PipeServer(() => _latest).RunAsync(ct)),
+            Task.Run(() => _trayKeeper.RunAsync(ct)));
     }
+
+    protected override void OnSessionChange(SessionChangeDescription changeDescription) =>
+        _trayKeeper.OnSessionChange(changeDescription);
 
     protected override void OnStop() => StopWorker();
 

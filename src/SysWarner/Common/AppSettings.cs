@@ -39,6 +39,8 @@ internal sealed class AppSettings
     public bool NotificationInsteadOfPopup { get; set; } = false;
     public bool ShowServiceHint { get; set; } = true;
     public bool HideExitMenuItem { get; set; } = false;
+    /// <summary>The service starts the tray app for every logged-on user and again if it's closed.</summary>
+    public bool KeepRunning { get; set; } = false;
 
     private static readonly JsonSerializerOptions Json = new()
     {

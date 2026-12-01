@@ -100,21 +100,17 @@ internal static class ElevatedActions
 
     private static bool ConfirmFolderIsSafe()
     {
-        var issues = FolderSecurity.FindNonAdminWriteAccess(AppInfo.ExePath);
-        if (issues.Count == 0)
+        if (FolderSecurity.FindNonAdminWriteAccess(AppInfo.ExePath).Count == 0)
             return true;
 
-        var shown = issues.Take(6).Select(i => "• " + i).ToList();
-        if (issues.Count > shown.Count)
-            shown.Add("• …");
-
         string text =
-            "The SysWarner service runs with full system rights (LocalSystem), but this location can be " +
-            "changed by accounts that are not administrators:\n\n" +
-            string.Join("\n", shown) +
-            "\n\nAnyone who can write there could replace SysWarner.exe and take full control of this PC.\n" +
-            "Recommended: move the SysWarner folder somewhere protected, such as C:\\Program Files\\SysWarner, " +
-            "and install the service from there.\n\nInstall from this folder anyway?";
+            "Users who aren't administrators can change SysWarner's program in this folder:\n" +
+            AppInfo.ExeDir + "\n\n" +
+            "The SysWarner service runs with full system rights, so anyone who replaced SysWarner.exe here " +
+            "could take full control of this PC.\n\n" +
+            "Recommended: move SysWarner to a folder only administrators can change, such as " +
+            "C:\\Program Files\\SysWarner, and install the service from there.\n\n" +
+            "Install from this folder anyway?";
 
         return MessageBox.Show(text, AppInfo.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2) == DialogResult.Yes;

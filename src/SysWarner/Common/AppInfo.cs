@@ -21,6 +21,20 @@ internal static class AppInfo
 
     public static string ExeDir => Path.GetDirectoryName(ExePath)!;
 
+    /// <summary>
+    /// One tray app per session and program folder. Per folder, so a copy elsewhere (with its own
+    /// settings) can't block this one from starting.
+    /// </summary>
+    public static string TrayMutexName
+    {
+        get
+        {
+            var hash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(ExeDir).TrimEnd('\\').ToUpperInvariant()));
+            return @"Local\SysWarner.Tray." + Convert.ToHexString(hash, 0, 8);
+        }
+    }
+
     public static bool SamePath(string? a, string? b)
     {
         if (a is null || b is null)

@@ -58,6 +58,7 @@ internal sealed class TrayApp : ApplicationContext
 
     public TrayApp()
     {
+        ProcessProtection.Apply(_settings.KeepRunning);
         BuildMenu();
         _notifyIcon = new NotifyIcon
         {
@@ -130,8 +131,6 @@ internal sealed class TrayApp : ApplicationContext
         settings.Font = new Font(settings.Font, FontStyle.Bold);
         var report = new ToolStripMenuItem("Sensor report (needs admin)…", null,
             (_, _) => RunBusy(() => RunMachineAction(ElevatedActions.SensorReport)));
-        var openFolder = new ToolStripMenuItem("Open program folder", null,
-            (_, _) => Process.Start("explorer.exe", $"\"{AppInfo.ExeDir}\""));
         var remove = new ToolStripMenuItem("Remove SysWarner from this PC…", null, (_, _) => RunBusy(RemoveFromPcAsync));
         _exitItem.Click += (_, _) => ExitApp();
 
@@ -143,7 +142,7 @@ internal sealed class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             _cpuItem, _gpuItem, _ramItem, _ramTempItem, _driveItem, _hddItem,
             new ToolStripSeparator(),
-            settings, _serviceMenu, _driverMenu, _autostartMenu, report, openFolder,
+            settings, _serviceMenu, _driverMenu, _autostartMenu, report,
             new ToolStripSeparator(),
             remove, _exitItem,
         ]);
@@ -152,7 +151,8 @@ internal sealed class TrayApp : ApplicationContext
 
     private void RefreshMenu()
     {
-        _exitItem.Visible = !_settings.HideExitMenuItem;
+        // Exit would only be undone by the service while SysWarner is kept running.
+        _exitItem.Visible = !_settings.HideExitMenuItem && !_settings.KeepRunning;
 
         var installed = PawnIoInfo.GetInstalledVersion();
         var bundled = PawnIoInfo.GetBundledVersion();
@@ -183,6 +183,9 @@ internal sealed class TrayApp : ApplicationContext
         _svcStart.Enabled = !_busy && status is not null && status != ServiceControllerStatus.Running;
         _svcUninstall.Enabled = !_busy && status is not null;
         _svcInstall.Enabled = !_busy;
+        bool keeping = _settings.KeepRunning && svcHere && status == ServiceControllerStatus.Running;
+        if (_settings.KeepRunning && !keeping)
+            _serviceMenu.Text += " (needed to keep SysWarner running)";
 
         string? userPath = Autostart.GetExePath(AutostartScope.CurrentUser);
         string? allPath = Autostart.GetExePath(AutostartScope.AllUsers);
@@ -194,6 +197,10 @@ internal sealed class TrayApp : ApplicationContext
         _autostartMenu.Text = "Start at login: " + (allPath is not null ? "all users" : userPath is not null ? "current user" : "off");
         foreach (ToolStripItem item in _autostartMenu.DropDownItems)
             item.Enabled = !_busy;
+        // The service starts SysWarner at every logon, so the Run entries add nothing (and stay harmless).
+        _autostartMenu.Enabled = !keeping;
+        if (keeping)
+            _autostartMenu.Text = "Start at login: handled by the SysWarner service";
     }
 
     private static string OtherFolderSuffix(string? path) =>
@@ -558,6 +565,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         _settingsStamp = AppSettings.LastWriteUtc;
         _settings = AppSettings.Load();
+        ProcessProtection.Apply(_settings.KeepRunning);
     }
 
     /// <summary>Settings are shared by everyone using this copy; pick up changes saved by another user.</summary>
@@ -568,6 +576,7 @@ internal sealed class TrayApp : ApplicationContext
             return;
         _settingsStamp = stamp;
         _settings = AppSettings.Load();
+        ProcessProtection.Apply(_settings.KeepRunning);
     }
 
     private static void OpenUrl(string url) =>

@@ -51,7 +51,7 @@ and `PawnIO_setup.exe`. Keep them together.
 
 Settings can hide the **Exit** item, so users can't simply close SysWarner from the tray. It's not a lock:
 anyone can still end it in Task Manager. Combined with a protected folder (below), only an administrator
-can turn Exit back on.
+can turn Exit back on. To make it stick, use *Keep SysWarner running* (below).
 
 ### Settings are portable and shared
 
@@ -63,6 +63,28 @@ If your account can't write to the folder (for example a standard user with SysW
 `C:\Program Files`), SysWarner asks to save through UAC instead. Settings are applied only after they
 have been saved: if UAC is declined or fails, the changes are discarded and the running settings stay
 as they were. So in a protected folder only an administrator can change the settings, even temporarily.
+
+### Keep SysWarner running (off by default)
+
+Settings → **Keep SysWarner running for every user**. Meant for PCs where users shouldn't be able to
+get rid of the warnings. Needs the SysWarner service.
+
+- The service starts the tray app in every logged-on user's session **as that user** (their normal,
+  non-elevated rights), right at login, and again within about 5 seconds if it's closed or killed.
+  Nothing is started before someone logs in.
+- Standard users can't end it in Task Manager or with `taskkill` ("Access is denied"); administrators
+  (elevated) still can. Anything that does close it, e.g. a tool sending it a quit message, is undone by
+  the service.
+- The **Exit** menu item is hidden, and **Start at login** is greyed out (*handled by the SysWarner
+  service*) while the service is running. Existing Start at login entries are left alone; they're
+  harmless and take over again if the option is turned off or the service is removed.
+- If the service isn't installed or running, its menu item says it's *needed to keep SysWarner running*.
+- It's only enforced if non-admins can't edit the settings file. Turning this (or *Hide Exit*) on warns
+  if they can, i.e. if SysWarner isn't in a protected folder such as `C:\Program Files\SysWarner`.
+  Turning this on also warns if the service isn't installed, is installed from another folder, or isn't
+  running, and says which menu item fixes it.
+- Each program folder has its own tray instance, so a copy of SysWarner.exe run from another folder can't
+  block the kept-running one.
 
 ### GPU and drive temperatures
 
@@ -174,9 +196,11 @@ modules, through **PawnIO**, a signed kernel driver. The official, unmodified `P
   standard user types an admin password. So it never touches HKCU; the tray app does that itself.
 - An elevated settings save re-parses the JSON before writing it, so only valid settings ever land in
   the program folder.
-- The service reads the settings file in its own folder, but only the GPU/drive on/off choices, to decide
-  which sensors to open. Anyone who could write that file could also replace the exe in the same folder,
-  so this adds no new risk.
+- The service reads the settings file in its own folder, but only the GPU/drive on/off choices (which
+  sensors to open) and *Keep SysWarner running*. Anyone who could write that file could also replace the
+  exe in the same folder, so this adds no new risk.
+- *Keep SysWarner running* starts SysWarner.exe with the logged-on user's own token, never as SYSTEM, so the
+  tray app never gets more rights than the user has.
 
 ## Removing
 

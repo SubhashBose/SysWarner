@@ -1,3 +1,5 @@
+using SysWarner.Setup;
+
 namespace SysWarner.Tray;
 
 internal sealed class SettingsForm : Form
@@ -7,7 +9,8 @@ internal sealed class SettingsForm : Form
     private readonly MetricRow _cpu, _gpu, _ramUsage, _ramTemp, _drive, _hdd;
     private readonly NumericUpDown _sustain, _repeat;
     private readonly ComboBox _warningAction, _criticalAction, _position;
-    private readonly CheckBox _notification, _hint, _hideExit;
+    private readonly CheckBox _notification, _hint, _hideExit, _keepRunning;
+    private bool _hideExitChoice; // the user's own choice; the box shows ticked while Keep running is on
 
     public AppSettings Result { get; }
 
@@ -80,7 +83,27 @@ internal sealed class SettingsForm : Form
         AddWide(grid, notificationNote, 4);
         AddWide(grid, _hint, 4);
         _hideExit = Check("Hide the Exit item in the tray menu", r.HideExitMenuItem);
+        _hideExitChoice = r.HideExitMenuItem;
+        _hideExit.CheckedChanged += (_, _) =>
+        {
+            if (_hideExit.Enabled)
+                _hideExitChoice = _hideExit.Checked;
+        };
         AddWide(grid, _hideExit, 4);
+
+        _keepRunning = Check("Keep SysWarner running for every user (start it at login, restart it if closed)", r.KeepRunning);
+        var keepNote = Caption("Needs the SysWarner service. Standard users can't end SysWarner in Task Manager.");
+        keepNote.ForeColor = SystemColors.GrayText;
+        keepNote.Margin = new Padding(23, 0, 3, 6);
+        void UpdateExitOption()
+        {
+            _hideExit.Enabled = !_keepRunning.Checked;
+            _hideExit.Checked = _keepRunning.Checked || _hideExitChoice;
+        }
+        _keepRunning.CheckedChanged += (_, _) => UpdateExitOption();
+        UpdateExitOption();
+        AddWide(grid, _keepRunning, 4);
+        AddWide(grid, keepNote, 4);
 
         var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true };
         var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, AutoSize = true };
@@ -90,6 +113,13 @@ internal sealed class SettingsForm : Form
             {
                 MessageBox.Show(problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 DialogResult = DialogResult.None; // keep the window open
+                return;
+            }
+            bool keepTurnedOn = _keepRunning.Checked && !current.KeepRunning;
+            bool hideExitTurnedOn = _hideExitChoice && !current.HideExitMenuItem;
+            if ((keepTurnedOn || hideExitTurnedOn) && !ConfirmLockDown(checkService: keepTurnedOn))
+            {
+                DialogResult = DialogResult.None;
                 return;
             }
             Apply();
@@ -141,7 +171,52 @@ internal sealed class SettingsForm : Form
         r.PopupPosition = (PopupPosition)_position.SelectedIndex;
         r.NotificationInsteadOfPopup = _notification.Checked;
         r.ShowServiceHint = _hint.Checked;
-        r.HideExitMenuItem = _hideExit.Checked;
+        r.HideExitMenuItem = _hideExitChoice;
+        r.KeepRunning = _keepRunning.Checked;
+    }
+
+    /// <summary>
+    /// Keep running needs the service, and both Keep running and Hide Exit only hold if non-admins can't
+    /// change the program folder (settings file, exe). Warns about whatever is missing. True = save.
+    /// </summary>
+    private bool ConfirmLockDown(bool checkService)
+    {
+        var problems = new List<string>();
+
+        if (checkService)
+        {
+            string? servicePath = ServiceInstaller.GetInstalledExePath();
+            var status = ServiceInstaller.GetStatus();
+            if (status is null)
+                problems.Add("The SysWarner service isn't installed, so nothing will start or restart SysWarner.\n" +
+                             "Install it from the tray menu: SysWarner service → Install service from this folder.");
+            else if (!AppInfo.SamePath(servicePath, AppInfo.ExePath))
+                problems.Add("The SysWarner service is installed from another folder, so it reads that folder's settings.\n" +
+                             "Reinstall it from the tray menu: SysWarner service → Reinstall service from this folder.");
+            else if (status != System.ServiceProcess.ServiceControllerStatus.Running)
+                problems.Add("The SysWarner service isn't running.\n" +
+                             "Start it from the tray menu: SysWarner service → Start.");
+        }
+
+        bool folderOpen;
+        try
+        {
+            folderOpen = FolderSecurity.FindNonAdminWriteAccess(AppInfo.ExePath).Count > 0;
+        }
+        catch (Exception)
+        {
+            folderOpen = false; // can't tell: don't warn
+        }
+        if (folderOpen)
+            problems.Add("Users who aren't administrators can change SysWarner's program and settings in this folder:\n" +
+                         AppInfo.ExeDir + "\n" +
+                         "So they could turn this option off again.\n" +
+                         "Move SysWarner to a folder only administrators can change, such as C:\\Program Files\\SysWarner.");
+
+        if (problems.Count == 0)
+            return true;
+        string text = "This setting won't be fully effective:\n\n• " + string.Join("\n\n• ", problems) + "\n\nSave anyway?";
+        return MessageBox.Show(text, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
     }
 
     private static (bool, int, int) Read(MetricRow row) => (row.On.Checked, (int)row.Warning.Value, (int)row.Critical.Value);

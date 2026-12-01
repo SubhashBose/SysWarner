@@ -12,7 +12,7 @@
     <RootNamespace>SysWarner</RootNamespace>
     <!-- Version x.y: change it here before pushing. The release workflow adds the third number z
          (0 for a new x.y, then +1 per release); local builds are x.y.0. -->
-    <VersionMajorMinor>0.1</VersionMajorMinor>
+    <VersionMajorMinor>0.2</VersionMajorMinor>
     <VersionPatch Condition="'$(VersionPatch)' == ''">0</VersionPatch>
     <Version>$(VersionMajorMinor).$(VersionPatch)</Version>
     <!-- Allows building on Linux/macOS (CI); the app itself only runs on Windows. -->

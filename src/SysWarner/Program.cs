@@ -27,8 +27,8 @@ internal static class Program
         if (args.Length >= 2 && args[0] == AppInfo.ElevatedArg)
             return ElevatedActions.Run(args[1], args.Length >= 3 ? args[2] : null);
 
-        // One tray instance per logged-in session (both autostart entries could exist briefly).
-        using var mutex = new Mutex(initiallyOwned: true, @"Local\SysWarner.Tray", out bool createdNew);
+        // One tray instance per logged-in session and folder (autostart entries and the service may all start it).
+        using var mutex = new Mutex(initiallyOwned: true, AppInfo.TrayMutexName, out bool createdNew);
         if (!createdNew)
             return 0;
 
