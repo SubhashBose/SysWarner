@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -80,12 +81,42 @@ internal sealed class AppSettings
         return new AppSettings();
     }
 
-    /// <summary>Throws <see cref="UnauthorizedAccessException"/> if this account can't write to the exe folder.</summary>
+    /// <summary>
+    /// Throws <see cref="UnauthorizedAccessException"/> if this account can't write the settings file.
+    /// Writes a temp file and renames it over the old one, so readers never see a half-written file.
+    /// A renamed file keeps the temp file's permissions, so the old file's permissions are copied onto it
+    /// first: an admin who made the settings file read-only for users keeps it that way.
+    /// </summary>
     public void Save()
     {
         string temp = FilePath + ".tmp";
-        File.WriteAllText(temp, ToJson());
-        File.Move(temp, FilePath, overwrite: true);
+        try
+        {
+            File.WriteAllText(temp, ToJson());
+            if (File.Exists(FilePath))
+            {
+                // Passing the object from GetAccessControl straight to SetAccessControl writes nothing: .NET only
+                // writes the parts it has marked as changed. Loading the permissions into a new object marks them.
+                var old = new FileInfo(FilePath).GetAccessControl(AccessControlSections.Access);
+                var copy = new FileSecurity();
+                copy.SetSecurityDescriptorBinaryForm(old.GetSecurityDescriptorBinaryForm(), AccessControlSections.Access);
+                copy.SetAccessRuleProtection(old.AreAccessRulesProtected, preserveInheritance: true);
+                new FileInfo(temp).SetAccessControl(copy);
+            }
+            File.Move(temp, FilePath, overwrite: true);
+        }
+        catch (Exception)
+        {
+            try
+            {
+                File.Delete(temp);
+            }
+            catch (Exception)
+            {
+                // Not ours to delete, or already gone.
+            }
+            throw;
+        }
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);

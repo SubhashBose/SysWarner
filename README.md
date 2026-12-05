@@ -63,6 +63,8 @@ If your account can't write to the folder (for example a standard user with SysW
 `C:\Program Files`), SysWarner asks to save through UAC instead. Settings are applied only after they
 have been saved: if UAC is declined or fails, the changes are discarded and the running settings stay
 as they were. So in a protected folder only an administrator can change the settings, even temporarily.
+Saving keeps the settings file's existing permissions, so a file an admin has made read-only for users
+stays read-only.
 
 ### Keep SysWarner running (off by default)
 
