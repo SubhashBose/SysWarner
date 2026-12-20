@@ -18,6 +18,8 @@ internal sealed class SensorReader : IDisposable
     private readonly Computer _computer;
     private readonly SensorOptions _options;
     private DateTime _drivesReadUtc = DateTime.MinValue;
+    /// <summary>Power state of each hard disk at the latest drive round, by LibreHardwareMonitor identifier.</summary>
+    private readonly Dictionary<string, (string Name, DiskPower Power)> _hddPower = [];
 
     public SensorReader(SensorOptions options)
     {
@@ -36,24 +38,40 @@ internal sealed class SensorReader : IDisposable
     {
         string? cpuName = null, cpuSensor = null, gpuName = null, driveName = null, hddName = null;
         float? cpuTemp = null, ramTemp = null, gpuTemp = null, driveTemp = null, hddTemp = null;
+        bool hddAsleep = false;
 
         var now = DateTime.UtcNow;
         bool refreshDrives = now - _drivesReadUtc >= DriveInterval;
         if (refreshDrives)
+        {
             _drivesReadUtc = now;
+            _hddPower.Clear();
+        }
 
         foreach (var hardware in _computer.Hardware)
         {
             if (hardware.HardwareType == HardwareType.Storage)
             {
-                // LibreHardwareMonitor 0.9.6 doesn't check whether a hard disk is asleep, and reading it
-                // would spin it up. So hard disks are a separate, opt-in choice.
+                // Hard disks are a separate, opt-in choice: LibreHardwareMonitor 0.9.6 reads them even while they're
+                // asleep, which spins them up. SysWarner checks first and skips sleeping ones (DiskPowerState).
                 bool hdd = IsHardDisk(hardware);
                 if (!(hdd ? _options.HardDisks : _options.Drives))
                     continue;
+                if (hdd)
+                {
+                    // Reading a sleeping hard disk's temperature would spin it up: check first, without waking it.
+                    string id = hardware.Identifier.ToString();
+                    if (refreshDrives)
+                        _hddPower[id] = (hardware.Name, DiskPowerState.Query(DriveNumber(hardware)));
+                    if (_hddPower.TryGetValue(id, out var state) && state.Power.IsAsleep())
+                    {
+                        hddAsleep = true; // not read; its last reading is stale, so it isn't used either
+                        continue;
+                    }
+                }
                 if (refreshDrives)
                     UpdateRecursive(hardware); // otherwise keep the last reading
-                var value = HottestDriveTemperature(hardware);
+                var value = DriveTemperature(hardware);
                 if (hdd && value > (hddTemp ?? float.MinValue))
                 {
                     hddTemp = value;
@@ -104,7 +122,8 @@ internal sealed class SensorReader : IDisposable
                 : "no CPU temperature sensor found";
 
         return new SensorSnapshot(DateTime.UtcNow, cpuName, cpuTemp, cpuSensor, ramTemp, note,
-            gpuName, gpuTemp, driveName, driveTemp, hddName, hddTemp);
+            gpuName, gpuTemp, driveName, driveTemp, hddName, hddTemp,
+            HddAsleep: hddAsleep && hddTemp is null);
     }
 
     /// <summary>Human-readable dump of every sensor, for troubleshooting.</summary>
@@ -116,7 +135,11 @@ internal sealed class SensorReader : IDisposable
         sb.AppendLine($"Selected RAM temperature: {Format(snapshot.RamTempC)}");
         sb.AppendLine($"Selected GPU temperature: {Format(snapshot.GpuTempC)}  ({snapshot.GpuName ?? "no GPU sensor"})");
         sb.AppendLine($"Hottest SSD/NVMe:         {Format(snapshot.DriveTempC)}  ({snapshot.DriveName ?? "no sensor"})");
-        sb.AppendLine($"Hottest hard disk (HDD):  {Format(snapshot.HddTempC)}  ({snapshot.HddName ?? "no sensor"})");
+        sb.AppendLine(snapshot.HddAsleep
+            ? "Hottest hard disk (HDD):  n/a  (all hard disks are asleep)"
+            : $"Hottest hard disk (HDD):  {Format(snapshot.HddTempC)}  ({snapshot.HddName ?? "no sensor"})");
+        foreach (var (name, power) in _hddPower.Values)
+            sb.AppendLine($"  Hard disk {name}: {power.Describe()}");
         sb.AppendLine();
         foreach (var hardware in _computer.Hardware)
             AppendHardware(sb, hardware, 0);
@@ -150,12 +173,27 @@ internal sealed class SensorReader : IDisposable
         return core?.Value ?? sensors.MaxBy(s => s.Value)?.Value;
     }
 
-    /// <summary>Hottest real reading; "Warning/Critical Temperature" are the drive's limits, not readings.</summary>
-    private static float? HottestDriveTemperature(IHardware drive) =>
-        TemperatureSensors(drive)
+    /// <summary>
+    /// NVMe drives report a "Composite Temperature" plus individual sensors ("Temperature #1", #2, …; often the
+    /// controller, which normally runs 10–15 °C hotter). The composite value is the drive's own overall
+    /// figure: it's what the drive throttles on and what tools like CrystalDiskInfo show, so that one is used.
+    /// SATA SSDs and hard disks have a single "Temperature". Any other drive: the hottest real reading
+    /// ("Warning/Critical Temperature" are the drive's limits, not readings).
+    /// </summary>
+    private static float? DriveTemperature(IHardware drive)
+    {
+        var sensors = TemperatureSensors(drive)
             .Where(s => !s.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase)
                         && !s.Name.Contains("Critical", StringComparison.OrdinalIgnoreCase))
-            .Max(s => s.Value);
+            .ToList();
+        var main = sensors.FirstOrDefault(s => s.Name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase))
+                   ?? sensors.FirstOrDefault(s => s.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase));
+        return main?.Value ?? sensors.Max(s => s.Value);
+    }
+
+    /// <summary>The disk's number N in \\.\PhysicalDriveN, or -1 if unknown.</summary>
+    private static int DriveNumber(IHardware drive) =>
+        drive is LibreHardwareMonitor.Hardware.Storage.StorageDevice device ? device.Storage.DriveNumber : -1;
 
     /// <summary>LibreHardwareMonitor 0.9.6 identifies drives as /nvme/N, /ssd/N or /hdd/N.</summary>
     private static bool IsHardDisk(IHardware drive) =>

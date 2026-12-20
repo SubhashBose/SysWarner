@@ -27,7 +27,7 @@ internal sealed class AppSettings
     public bool DriveTempEnabled { get; set; } = true; // SSD/NVMe
     public int DriveTempWarningC { get; set; } = 65;
     public int DriveTempCriticalC { get; set; } = 75;
-    public bool HddTempEnabled { get; set; } = false; // reading a hard disk keeps it from spinning down
+    public bool HddTempEnabled { get; set; } = false; // opt-in: sleeping disks are skipped (see DiskPowerState), but that depends on the disk and driver
     public int HddTempWarningC { get; set; } = 50;
     public int HddTempCriticalC { get; set; } = 55;
 

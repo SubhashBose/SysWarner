@@ -92,12 +92,27 @@ get rid of the warnings. Needs the SysWarner service.
 
 - **GPU:** NVIDIA, AMD and Intel GPUs. SysWarner uses the "GPU Core" sensor, or the hottest GPU sensor if
   that one is missing. With several GPUs (e.g. integrated + dedicated), the hottest one counts.
-- **SSD/NVMe drives:** the hottest one, read every 10 seconds. The drive's own "Warning/Critical
-  Temperature" values are limits, not readings, so they're ignored. Default limit 65 °C; NVMe drives
-  usually start throttling around 70–80 °C.
+- **SSD/NVMe drives:** the hottest one, read every 10 seconds. For NVMe drives SysWarner uses the
+  **composite temperature**: the drive's own overall figure, the one it throttles on and the one
+  CrystalDiskInfo shows. The individual sensors (*Temperature #1*, *#2*, …, often the controller) can read
+  10–15 °C higher and are ignored, as are the drive's "Warning/Critical Temperature" values (limits, not
+  readings). Default limit 65 °C; NVMe drives usually start throttling around 70–80 °C.
 - **Hard disks (HDD):** a separate option with its own limit (default 50 °C), **off by default**. The
-  hottest one counts, read every 10 seconds. LibreHardwareMonitor 0.9.6 doesn't check whether a disk is
-  asleep before reading it, so turning this on keeps HDDs from spinning down.
+  hottest one counts, read every 10 seconds. Reading a disk's temperature spins it up, and
+  LibreHardwareMonitor 0.9.6 doesn't check for that, so SysWarner checks first, without waking the disk:
+  1. It asks Windows. A disk Windows has turned off (power plan: *Turn off hard disk after*) is skipped.
+  2. Otherwise it asks the disk with the ATA command *CHECK POWER MODE*, the same one
+     `smartctl -n standby` and CrystalDiskInfo use. A disk in standby (e.g. from its own spin-down timer)
+     is skipped.
+  3. Only a disk that answers *active* or *idle* is read. If the disk can't be asked (some USB enclosures
+     and RAID controllers), Windows' answer decides.
+
+  A sleeping disk shows as *asleep* in the menu and counts as within limits, since it's cooling down.
+  The sensor report lists each disk's state. This depends on the disk, controller and driver, so the
+  option stays off by default. To check it on your PC, put the disk to sleep, confirm with
+  `smartctl -n standby`, run SysWarner for a few minutes, and check again (the disk's *Start_Stop_Count*
+  shouldn't go up). When the service starts, LibreHardwareMonitor's first scan of the disks may wake them
+  once.
 - Unticking the GPU, SSD/NVMe or HDD warning also stops the service from reading those sensors at all.
   That's useful on laptops, where checking a sleeping dedicated GPU can keep it awake and use battery.
 

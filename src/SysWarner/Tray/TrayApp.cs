@@ -252,7 +252,9 @@ internal sealed class TrayApp : ApplicationContext
             v => $"RAM temperature is {v:0} °C");
         Check(_drive, s.DriveTempEnabled, snapshot?.DriveTempC, s.DriveTempWarningC, s.DriveTempCriticalC, " °C",
             v => $"SSD {snapshot?.DriveName} is {v:0} °C");
-        Check(_hdd, s.HddTempEnabled, snapshot?.HddTempC, s.HddTempWarningC, s.HddTempCriticalC, " °C",
+        // Sleeping hard disks aren't read (that would wake them). A stopped disk is cooling down, so it counts
+        // as within limits (0 °C) rather than as missing data, which would keep an HDD warning open.
+        Check(_hdd, s.HddTempEnabled, snapshot?.HddAsleep == true ? 0 : snapshot?.HddTempC, s.HddTempWarningC, s.HddTempCriticalC, " °C",
             v => $"Hard disk {snapshot?.HddName} is {v:0} °C");
 
         _popup?.Configure(s.PopupPosition);
@@ -278,7 +280,9 @@ internal sealed class TrayApp : ApplicationContext
         _driveItem.Text = !_settings.DriveTempEnabled ? "SSD/NVMe temperature: off"
             : snapshot?.DriveTempC is { } d ? $"Hottest SSD/NVMe: {d:0} °C  ({snapshot.DriveName})" : "SSD/NVMe temperature: n/a";
         _hddItem.Text = !_settings.HddTempEnabled ? "Hard disk (HDD) temperature: off"
-            : snapshot?.HddTempC is { } h ? $"Hottest hard disk: {h:0} °C  ({snapshot.HddName})" : "Hard disk (HDD) temperature: n/a";
+            : snapshot?.HddTempC is { } h ? $"Hottest hard disk: {h:0} °C  ({snapshot.HddName})"
+            : snapshot?.HddAsleep == true ? "Hard disks: asleep (not read, so they stay asleep)"
+            : "Hard disk (HDD) temperature: n/a";
 
         bool alarm = AllRules.Any(r => r.IsHigh);
         string badge = cpu is { } t ? Math.Round(t).ToString("0") : memory is { } mm ? Math.Round(mm.UsedPercent).ToString("0") : "?";

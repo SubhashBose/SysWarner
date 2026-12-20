@@ -49,7 +49,7 @@ internal sealed class SettingsForm : Form
         _ramTemp = AddMetric(grid, "RAM temperature (if sensor exists)", r.RamTempEnabled, 30, 100, r.RamTempWarningC, r.RamTempCriticalC, "°C");
         _drive = AddMetric(grid, "SSD/NVMe drive temperature", r.DriveTempEnabled, 30, 90, r.DriveTempWarningC, r.DriveTempCriticalC, "°C");
         _hdd = AddMetric(grid, "Hard disk (HDD) temperature", r.HddTempEnabled, 25, 80, r.HddTempWarningC, r.HddTempCriticalC, "°C");
-        var hddNote = Caption("Reading hard disks keeps them from spinning down to save power.");
+        var hddNote = Caption("Sleeping hard disks are skipped, not woken up, and show as asleep.");
         hddNote.ForeColor = SystemColors.GrayText;
         hddNote.Margin = new Padding(23, 0, 3, 10);
         AddWide(grid, hddNote, 4);

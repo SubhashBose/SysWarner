@@ -13,7 +13,8 @@ internal sealed record SensorSnapshot(
     string? DriveName = null, // the hottest SSD/NVMe drive
     float? DriveTempC = null,
     string? HddName = null, // the hottest hard disk
-    float? HddTempC = null)
+    float? HddTempC = null,
+    bool HddAsleep = false) // every monitored hard disk is asleep, so none was read (HddTempC is null)
 {
     public static SensorSnapshot Failed(string note) => new(DateTime.UtcNow, null, null, null, null, note);
 }
